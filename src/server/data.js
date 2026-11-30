@@ -920,6 +920,112 @@ export const playGround = [
 
 export const blogs = [
   {
+    "postedOn": "Nov 30, 2026",
+    "blogHeading": "An Agent Trace Needs a Span Contract, Not a Pretty Timeline",
+    "slug": "an-agent-trace-needs-a-span-contract-not-a-pretty-timeline",
+    "postedBy": "Shivam Maurya",
+    "postedAt": "AI Infrastructure",
+    "content": "A trace looks like a feature of whatever observability tool you bought, right up until you try to move it. The OpenTelemetry GenAI semantic conventions describe the other thing a trace can be: a contract about span names, attribute names, units, and which span owns each fact. That contract shipped its first standalone release on November 21, 2026, and reading it is the quickest way to find out how many load-bearing assumptions your agent dashboards are quietly making.",
+    "sections": [
+      {
+        "heading": "A timeline is not a contract",
+        "paragraphs": [
+          "Every agent observability UI opens with a timeline: one run, a column of model calls, tool calls nested underneath, token counts in the margin. It is genuinely useful for the first month. Then you want to compare two frameworks under the same questions, join traces to the billing table, or keep an alert working after a vendor renames a field, and the timeline turns out to be a view of the data rather than a definition of it.",
+          "The GenAI semantic conventions are the definition. They specify span names, attribute names, units, and which fields carry the model, the tokens, the messages, and the tool calls. As of November 21, 2026 they live in their own repository, and v0.1.0 is the first standalone release: it lists the changes since semantic-conventions v1.41.0, the last release before GenAI moved out, and depends on v1.45.0.",
+          "The page header says Status: Development, which is the most important line in the document. This is a contract you pin, not a format you inherit. Pin the registry version the way you pin a compiler, because the diff between two minor releases already contains renamed attributes, a workflow span folded into an agent span, and token counts moved off the parent span."
+        ],
+        "sources": [
+          {
+            "label": "OpenTelemetry GenAI semantic conventions v0.1.0 release",
+            "href": "https://github.com/open-telemetry/semantic-conventions-genai/releases/tag/v0.1.0"
+          },
+          {
+            "label": "OpenTelemetry: GenAI client spans",
+            "href": "https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/gen-ai-spans.md"
+          }
+        ]
+      },
+      {
+        "heading": "Name the agent, not the framework",
+        "paragraphs": [
+          "Two spans carry most of the meaning in an agent run. invoke_agent covers the run itself and execute_tool covers a tool call, with the model call underneath it as a separate inference span. Identity goes in attributes rather than in the span name: gen_ai.agent.name on the agent span, gen_ai.tool.name and gen_ai.tool.call.id on the tool span. The call ID is what lets you join the execution back to the call the model actually requested.",
+          "The rules around gen_ai.agent.name are stricter than they look. The name has to be low cardinality, and the conventions rule out framework defaults and class names like StateGraph. If you do not have a meaningful name, you are supposed to leave it off rather than capture a default. That is unusual advice for telemetry, and it is right: a span name is a group-by key. Anything that changes on every deploy silently resets every dashboard built on it.",
+          "The same logic explains a rule further down about gen_ai.conversation.id: it must not fall back to a fresh UUID, the trace ID, or a hash of the request content. An identifier invented per request looks like correlation and provides none. If the conversation ID does not exist upstream, the honest answer is absence, not something plausible."
+        ],
+        "sources": [
+          {
+            "label": "OpenTelemetry: GenAI agent spans",
+            "href": "https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/gen-ai-agent-spans.md"
+          }
+        ]
+      },
+      {
+        "heading": "The parent span is not a ledger",
+        "paragraphs": [
+          "The instinct is to make the agent span carry a total: tokens in, tokens out, cost. v0.1.0 goes the other way. It removes the cache read and cache write token counts from the internal invoke_agent span and tells you to read them from the inference spans and their metrics instead.",
+          "There is a reason for that. The same tokens can legitimately appear on more than one kind of span, and the conventions document how to aggregate them rather than leaving it to your query. If your cost chart sums every gen_ai.usage attribute it can find, then retries and sub-agents will make it double count. Sum from the leaves and let the parent span be a duration, not an invoice.",
+          "Missing usage deserves the same care. The release notes are explicit that the inference token histograms cover failed operations and record zero when usage is unavailable, with error.type set on failures. Omitting a data point and reporting zero are easy to confuse in a dashboard, which is exactly why the schema asks you to choose."
+        ],
+        "sources": [
+          {
+            "label": "OpenTelemetry: GenAI client spans, token usage",
+            "href": "https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/gen-ai-spans.md"
+          },
+          {
+            "label": "OpenTelemetry GenAI semantic conventions v0.1.0 release",
+            "href": "https://github.com/open-telemetry/semantic-conventions-genai/releases/tag/v0.1.0"
+          }
+        ]
+      },
+      {
+        "heading": "A content reference is not the content",
+        "paragraphs": [
+          "The conventions handle message content through OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT, and the default is NO_CONTENT. The accepted values are NO_CONTENT, SPAN_ONLY, EVENT_ONLY, and SPAN_AND_EVENT, and an unrecognised value is expected to fall back to NO_CONTENT. The default is the design, not a placeholder.",
+          "It governs a specific list of attributes: input and output messages, system instructions, tool definitions, tool call arguments and results, retrieval queries, prompt variables, and memory queries and records. Read as a list, that is a good map of everywhere user data enters an agent, and therefore of every place a trace can become a copy of customer data under someone else's retention policy.",
+          "There is also gen_ai.input.messages_ref, and the conventions are careful about it. Its presence does not mean the content is available, you must not embed signed URL credentials in it, and the URI itself can leak bucket and tenant names. A reference is a promise to go and look, not the data with a better privacy story. I would treat content capture as a deployment decision with a named owner, separate from whoever is debugging that afternoon."
+        ],
+        "sources": [
+          {
+            "label": "OpenTelemetry: Capturing instructions, inputs, and outputs",
+            "href": "https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/gen-ai-spans.md"
+          }
+        ]
+      },
+      {
+        "heading": "Success is an empty status",
+        "paragraphs": [
+          "One paragraph is easy to skip: instrumentations must leave span status UNSET on success, because OK is reserved for application code that sets it deliberately. In the OpenTelemetry team's own instrumentation work, a reviewer caught an execute_tool span marked OK and treated it as a violation rather than a matter of taste.",
+          "I like this as a test of whether a schema is real. Names are easy to agree on. Semantics are where teams drift, and status is the field most likely to be set by whoever wrote the wrapper. An error rate built from OK becomes fiction the moment every successful tool call is labelled with a status it did not earn."
+        ],
+        "sources": [
+          {
+            "label": "OpenTelemetry blog: Building an agent harness for GenAI instrumentation",
+            "href": "https://opentelemetry.io/blog/2026/agent-harness-genai-instrumentation/"
+          }
+        ]
+      },
+      {
+        "heading": "Pin the registry and test the wire",
+        "paragraphs": [
+          "Naming rules only survive if something enforces them. Weaver's live-check starts an OTLP listener, streams real telemetry through it, and compares what arrives against a resolved version of the registry. Built-in advisors catch missing attributes and type mismatches, Rego policies catch naming and formatting rules, findings carry a level, and the process exits non-zero when a violation appears.",
+          "The details are more interesting than the pitch. Coverage, meaning which defined attributes an instrumentation actually emits, is reported rather than enforced, because a missing attribute should not break a build. Deliberate exceptions are listed with a finding ID and a reason, and the run fails if the exception stops firing, so the list cannot quietly rot. That is what a contract test looks like.",
+          "The same work produced a warning worth repeating: custom attributes such as gen_ai.crewai.* risk colliding with future standard names. A prefix is a promise about the future. If a detail matters enough to record, propose it to the conventions. If it does not, do not add it under a name that may mean something else next year.",
+          "None of this makes a trace prettier. It makes it portable, which is the property you want on the day you change backends, compare two frameworks under the same questions, or hand the cost table to finance. Define what a span means before you buy the dashboard."
+        ],
+        "sources": [
+          {
+            "label": "OpenTelemetry blog: Building an agent harness for GenAI instrumentation",
+            "href": "https://opentelemetry.io/blog/2026/agent-harness-genai-instrumentation/"
+          },
+          {
+            "label": "OpenTelemetry GenAI semantic conventions repository",
+            "href": "https://github.com/open-telemetry/semantic-conventions-genai"
+          }
+        ]
+      }
+    ]
+  },
+  {
     "postedOn": "Nov 27, 2026",
     "blogHeading": "An Agent Event Feed Needs a Delivery Contract, Not Just a Callback",
     "slug": "an-agent-event-feed-needs-a-delivery-contract-not-just-a-callback",
