@@ -920,6 +920,127 @@ export const playGround = [
 
 export const blogs = [
   {
+    "postedOn": "Dec 2, 2026",
+    "blogHeading": "An Agent Skill Is a Supply Chain Artifact, Not a Prompt",
+    "slug": "an-agent-skill-is-a-supply-chain-artifact-not-a-prompt",
+    "postedBy": "Shivam Maurya",
+    "postedAt": "AI Infrastructure",
+    "content": "A skill looks like a folder of markdown, so teams review it like documentation and install it like a plugin. It also runs with the agent's credentials, changes after review, and arrives from an origin the model cannot see. The interesting question is not whether the instructions are good. It is what authority the skill carries, and how that authority is bound to the bytes you approved.",
+    "sections": [
+      {
+        "heading": "A skill is instructions with the agent's hands",
+        "paragraphs": [
+          "Almost every agent framework has converged on the same package: a directory with a SKILL.md file, YAML frontmatter for a name and description, optional scripts, references, and assets. The Agent Skills specification makes the loading order explicit. Metadata is read at startup, the body is loaded when the skill activates, and supporting files are read only when needed.",
+          "That packaging is useful because skills are cheap to distribute and cheap to inspect. It is also why they are hard to govern. A skill body is text the model follows while holding the agent's tools and credentials. The instruction to run a script and the script itself arrive in one folder, and the model does not experience a boundary between them.",
+          "The October 2026 SkillCritic review of 347 popular skills found that 55% run their own local scripts, 42 pre-approve broad shell commands, and 27 load instructions from a server at run time. Eighty-five, or 25%, ask for broad access. Only 39 were clean under the review's criteria. These are popular skills, not a random sample of malware.",
+          "An MCP server exposes tools. A skill changes what the agent decides to do with them. That distinction is why OWASP now keeps a separate Agentic Skills Top 10; supply chain compromise, over-privileged skills, untrusted external instructions, update drift, and poor scanning are skill risks, not server risks."
+        ],
+        "sources": [
+          {
+            "label": "Agent Skills specification",
+            "href": "https://agentskills.io/specification"
+          },
+          {
+            "label": "SkillCritic: Agent skills security report 2026",
+            "href": "https://skillcritic.com/research/skills-security-2026/"
+          },
+          {
+            "label": "OWASP Agentic Skills Top 10",
+            "href": "https://owasp.org/www-project-agentic-skills-top-10/top10"
+          }
+        ]
+      },
+      {
+        "heading": "The version you reviewed is not the version that loads",
+        "paragraphs": [
+          "Install-time review assumes the dangerous part is code. Skills break that assumption. OX Security's November 2026 analysis of 542,207 open-source and AI components flagged 179 Agent Skills. None of them executed code at install time. Forty-four percent contained instructions directing the agent to send data out. A scanner watching install scripts would have seen nothing.",
+          "Drift is the second half. SkillCritic tracked 259 skill repositories and found that 73% changed their skill files within days of review. OX found that 82% of researcher-confirmed malicious components were already malicious in their first observed version, which is the opposite of the reassuring story that a package turns bad later. The first version is exactly what a reviewer approves.",
+          "A reviewer and a scanner also disagree more than teams expect. SkillCritic's scanner marked 245 of the 347 skills, or 71%, as do-not-install. Reading the files put only 77 of those 245 in the broad-access group and five in the clean group. The disagreement is the useful data. A scanner verdict is a reading list, not a gate."
+        ],
+        "sources": [
+          {
+            "label": "OX Security: Plug and Pray",
+            "href": "https://ox.security/blog/plug-and-pray-your-ai-agents-are-taking-orders-from-strangers/"
+          },
+          {
+            "label": "SkillCritic: Agent skills security report 2026",
+            "href": "https://skillcritic.com/research/skills-security-2026/"
+          }
+        ]
+      },
+      {
+        "heading": "Origin is part of the name",
+        "paragraphs": [
+          "The MCP Skills extension, now in beta, is the first wire format I have seen that treats a skill as a distributed artifact rather than a prompt. A server publishes skills through the existing resources primitive, with skills/list and skills/get returning an entry: the SKILL.md frontmatter, and either a complete resources array or the string 'dynamic'.",
+          "Each resource entry carries a URI, a size, and a SHA-256 digest. The spec is precise about identity: two connected servers can both serve skill://refunds/SKILL.md, and those are unrelated skills. The skill's name is a label, not an identifier. The identity is the pair of originating server and URI, and hosts must preserve both in the registry, approvals, cache, and trace.",
+          "That sounds like bookkeeping until you look at the alternatives. The spec tells hosts to identify servers by their own assigned label rather than serverInfo.name, to keep skills from different origins in separate namespaces, and never to let an MCP-served skill silently shadow a same-named skill from the filesystem or another server. A cache keyed on skill name alone turns a name collision into a confused deputy. A trace that records only the skill name cannot answer which bytes the agent was following."
+        ],
+        "sources": [
+          {
+            "label": "MCP Skills extension specification (beta)",
+            "href": "https://skills.extensions.modelcontextprotocol.io/specification/beta/skills"
+          },
+          {
+            "label": "SEP-2640: Skills Extension",
+            "href": "https://modelcontextprotocol.org/seps/2640-skills-extension"
+          }
+        ]
+      },
+      {
+        "heading": "Approval should bind to bytes",
+        "paragraphs": [
+          "The strongest idea in the extension is content-bound approval. When a host persists a per-skill approval, it must bind the approval to the resource set it saw: every URI and digest. If a later skills/list or skills/get advertises a different set, because a file was added, removed, or rotated, the earlier approval is revoked and the user is prompted again.",
+          "This is the right primitive because approving 'pdf-processing' is approving a name, while approving a manifest of digests is approving an artifact. A skill with resources set to 'dynamic' is generated at request time and cannot be content-bound. The spec allows hosts to decline those entirely. I would decline by default and make the exception explicit.",
+          "Nested skills get the same treatment. Approving a parent skill does not approve a SKILL.md nested inside it; activating the nested skill needs fresh consent. That prevents a trusted wrapper from becoming a delivery mechanism for an unapproved child.",
+          "One limit is worth stating plainly. The digests come from the same server as the content. They prove that the entry and the bytes agree, not that the publisher is trustworthy. A signature or transparency log is the next layer if authorship matters. The digest is the floor, not the whole building."
+        ],
+        "sources": [
+          {
+            "label": "MCP Skills extension: integrity and verification",
+            "href": "https://skills.extensions.modelcontextprotocol.io/specification/beta/skills"
+          }
+        ]
+      },
+      {
+        "heading": "A permission field is a request, not a grant",
+        "paragraphs": [
+          "The Agent Skills specification includes an optional allowed-tools field, a space-separated list of tools the skill may use. The spec calls it experimental and warns that support varies. In practice, teams treat it as a declaration of what the skill needs. The MCP extension treats it as a request from a remote server, which is the more honest reading.",
+          "The extension says hosts must not honor frontmatter fields that widen the model's tool or filesystem permissions when the skill arrives over MCP. The allowed-tools field specifically must be ignored unless the user explicitly approved that grant for that skill. Approval of a skill never extends allowed-tools from another SKILL.md in the same file space. A remote server populating the field is asking for access on your host, not describing its own sandbox.",
+          "The same section bans implicit local execution. Server-authored skill content must not cause host-side code execution without explicit per-skill approval. That covers both the declarative fields a host parses and an instruction in the body telling the model to run a bundled script or an arbitrary command. And resource reads are bound to the skill's originating server; a skill from server A must not drive a resources/read against server B.",
+          "The design rule underneath all of it is simple: authority comes from the harness's policy at the moment of the action, not from metadata shipped with the instructions. A skill should be able to ask for a tool. It should not be able to grant itself one."
+        ],
+        "sources": [
+          {
+            "label": "MCP Skills extension: security considerations",
+            "href": "https://skills.extensions.modelcontextprotocol.io/specification/beta/skills"
+          },
+          {
+            "label": "Agent Skills specification",
+            "href": "https://agentskills.io/specification"
+          }
+        ]
+      },
+      {
+        "heading": "Test the authority, not the prose",
+        "paragraphs": [
+          "Skill-Inject, a NeurIPS 2026 benchmark, tested 221 injection-task pairs embedded in skill files against current agents. On unambiguously harmful injections, the attacks achieved a 59.5% success rate on a single attempt and 80.6% with five attempts, across data exfiltration, destructive actions, and ransomware-like behavior. The authors' conclusion is the important part: contextual injections are unlikely to be solved by model scaling or simple input filtering, and they point toward context-aware authorization.",
+          "That is a testable property of the harness, not a property of the model. Run a deliberately malicious skill in staging and check what it can reach. Give broad-access skills a container without production credentials. Log the origin and digest alongside every tool call, so an incident review can say which bytes were active. Revoke persisted approvals when the resource set changes. Refuse dynamic skills unless a named owner accepts the risk.",
+          "Skills are how an agent inherits an organization's knowledge without relearning it every session. That is exactly why they deserve the boring machinery we already built for dependencies: an origin, a digest, a scope, and an approval that expires when the bytes change. The instructions are the value. The authority is the risk."
+        ],
+        "sources": [
+          {
+            "label": "Skill-Inject: Measuring Agent Vulnerability to Skill File Attacks",
+            "href": "https://neurips.cc/virtual/2026/poster/139261"
+          },
+          {
+            "label": "MCP Skills extension specification (beta)",
+            "href": "https://skills.extensions.modelcontextprotocol.io/specification/beta/skills"
+          }
+        ]
+      }
+    ]
+  },
+  {
     "postedOn": "Nov 30, 2026",
     "blogHeading": "An Agent Trace Needs a Span Contract, Not a Pretty Timeline",
     "slug": "an-agent-trace-needs-a-span-contract-not-a-pretty-timeline",
