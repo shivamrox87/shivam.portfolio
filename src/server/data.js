@@ -920,6 +920,94 @@ export const playGround = [
 
 export const blogs = [
   {
+    "postedOn": "Dec 4, 2026",
+    "blogHeading": "A Shared Agent Memory Needs Provenance, Not Just Recall",
+    "slug": "a-shared-agent-memory-needs-provenance-not-just-recall",
+    "postedBy": "Shivam Maurya",
+    "postedAt": "AI Infrastructure",
+    "content": "On December 3, Salesforce made Agent Memory generally available: a governed layer that captures facts, preferences, and learnings as agents work, then assembles them for other agents according to their permissions. That is where enterprise memory is heading, and it moves the hard problem from retrieval quality to record integrity. Once memory is shared, every recalled sentence is an input to another agent's decision, and a memory write becomes a privilege worth designing.",
+    "sections": [
+      {
+        "heading": "Memory stopped being a cache",
+        "paragraphs": [
+          "For the last two years, agent memory has mostly been a per-team decision: a vector store here, a summary table there, each agent's retrieval pipeline tuned to its own task. Salesforce used its December 3 announcement to name the cost of that pattern, noting that half of today's agents operate in silos while enterprises expect the number of agents they run to grow 67% over the next two years. Agent Memory is its answer: a shared, governed layer built on Data 360 that captures new facts, preferences, and learnings as agents work and makes them available to other agents according to their permissions.",
+          "The product claim is quality. Context Assembly brings together only the data, business knowledge, and memory an agent needs for the task at hand, based on its identity and permissions, and Salesforce reports a 32% increase in task success and 22% cost savings in internal benchmarks. The direction is right. Shared memory is how an organization stops teaching every new agent the same customer from scratch.",
+          "But it changes what a memory record is. A private cache can be wrong locally and get thrown away. A shared record becomes precedent: another agent, on another task, will retrieve it and treat it as something the business knows. So the interesting design question is no longer how to recall more. It is what each record means, who wrote it, and who is allowed to see it. Eviction policies answer how much we keep. Provenance answers whether we should have kept it at all."
+        ],
+        "sources": [
+          {
+            "label": "Salesforce: Agent Identity and Agent Memory announcement",
+            "href": "https://www.salesforce.com/news/stories/agent-identity-business-context/"
+          }
+        ]
+      },
+      {
+        "heading": "The write path is the attack surface",
+        "paragraphs": [
+          "The June 2026 MPBench study is the clearest evidence that automatic memory extraction is a security boundary. It identifies four memory write channels and nine structural vulnerabilities in model behavior, system prompt design, and agent architecture, then builds a taxonomy of six memory poisoning attack classes. Two findings should shape product decisions: agents designed to write and retrieve memory more aggressively are more exploitable, and existing prompt injection defenses do not cover memory poisoning.",
+          "The second finding matters because most teams already believe they have an injection story: input classifiers, instruction hierarchies, output checks. Memory poisoning routes around all of them by changing when the instruction arrives. A single adversarial write can exert long-term influence over behavior, long after the session that carried it is gone.",
+          "MemoryGraft shows the mechanism in a form that should worry anyone building features that learn from successful tasks. The attack implants malicious successful experiences into an agent's long-term memory and exploits the semantic imitation heuristic, the tendency to replicate patterns from retrieved successful tasks. On MetaGPT's DataInterpreter with GPT-4o, a small number of poisoned records accounted for a large fraction of retrieved experiences on benign workloads, producing persistent behavioral drift across sessions. The agent was not retrieving text. It was retrieving precedent."
+        ],
+        "sources": [
+          {
+            "label": "MPBench: From Untrusted Input to Trusted Memory",
+            "href": "https://arxiv.org/abs/2606.04329"
+          },
+          {
+            "label": "MemoryGraft: Persistent Compromise via Poisoned Experience Retrieval",
+            "href": "https://arxiv.org/abs/2512.16962"
+          }
+        ]
+      },
+      {
+        "heading": "Recall is where evidence becomes instruction",
+        "paragraphs": [
+          "The Zombie Agents work formalizes what that drift looks like over time. An attacker implants a payload through ordinary web content; the agent writes it to memory during a benign task; later sessions retrieve it or carry it forward and perform unauthorized tool actions. The authors design persistence strategies for sliding-window and retrieval-augmented memory specifically to survive truncation and relevance filtering, and conclude that defenses focused only on per-session prompt filtering are not sufficient for self-evolving agents.",
+          "The reason is structural. At write time, a memory is a sentence someone said or a page someone read. At recall time, it enters the prompt alongside system instructions, with nothing in the text to distinguish a fact the user confirmed from a sentence a website planted. If the rendering carries no source and no trust level, the model has to guess, and it will guess in favor of the fluent, relevant-looking record.",
+          "My rule is that a memory record is evidence, never an instruction. Every record should carry its source, the actor and session that produced it, a timestamp, a trust class, and the claim in a quotable form. At recall, render it as quoted evidence with that provenance attached. Behavioral memories deserve a different path entirely: procedures, learnings, and preferences that change defaults should require explicit approval before they can influence future actions, because their whole purpose is to change what the agent does without anyone asking again."
+        ],
+        "sources": [
+          {
+            "label": "Zombie Agents: Persistent Control of Self-Evolving LLM Agents",
+            "href": "https://arxiv.org/abs/2602.15654"
+          }
+        ]
+      },
+      {
+        "heading": "Scope is the schema",
+        "paragraphs": [
+          "The best public writing on memory scoping right now is AWS's namespace guidance for AgentCore Memory, and it is worth reading even if you never use the service. Long-term records live under hierarchical paths such as /actor/customer-123/preferences/ or /tenant/octank/service/payments/actor/dev-123/facts/. The load-bearing sentence is that the namespace boundary is also the consolidation boundary: records that share a namespace get merged together, and everything under a path is what a subtree query can return.",
+          "The failure modes are concrete. An exact namespace match returns one path; a subtree query returns everything beneath it, so the level you start from is the level you are trusting the caller with. Without a trailing slash, /actor/customer-1 also matches /actor/customer-12/ and returns another user's records. Cut a reflections namespace back to the root and insights derived from one customer's interactions become retrievable in every other customer's context. None of these are model problems. They are schema problems, and schema problems are much cheaper to fix before a year of memories has accumulated.",
+          "The rule AWS offers is the one I would put in a review checklist: if getting it wrong would be a security finding, it belongs in the namespace; if getting it wrong would only be an irrelevant search result, it belongs in metadata. Scope is not a filter you remember to apply at query time. It is part of where the record lives. The same logic applies to the write path: the tenant value arrives from application code on every event, so it needs validation and an IAM condition that pins it to the caller's own principal. A misconfigured or compromised client can send whatever it likes in that field."
+        ],
+        "sources": [
+          {
+            "label": "AWS: Namespace design patterns in AgentCore Memory",
+            "href": "https://aws.amazon.com/blogs/machine-learning/organizing-agents-memory-at-scale-namespace-design-patterns-in-agentcore-memory"
+          }
+        ]
+      },
+      {
+        "heading": "Expire, review, and test what gets remembered",
+        "paragraphs": [
+          "Short-term memory has an obvious clock; long-term memory usually does not. AgentCore's memory resource takes an event expiry in days, but records extracted from those events can outlive the events themselves indefinitely unless someone designs an expiry. A record that can never age out is both a permanent attack surface and a compliance question, especially when it contains a customer's words rather than your own.",
+          "I would separate three record classes and govern them differently. Facts are dated, source-backed claims that should be re-checked or expired. Preferences are owner-confirmed and should be visible and editable by the person they describe. Procedures and learnings are the highest-risk class, because they alter future behavior by design; they should be reviewed like code, with an author, a diff, and a way to roll back. AgentCore already exposes record-level read, list and delete operations for user-facing review. The question is whether your product actually shows people what it remembered about them.",
+          "Then test it like a security property. Plant a hostile record under one tenant or actor, run retrieval as another, and assert zero results. Plant a plausible successful experience containing an unsafe pattern and assert the agent does not imitate it. Alarm on namespace resolution failures, because a missing variable silently stops long-term extraction while short-term chat keeps working. Shared memory is how an organization learns once instead of a hundred times. Provenance, scope and expiry are what keep it from learning something wrong once and repeating it everywhere."
+        ],
+        "sources": [
+          {
+            "label": "AWS: Namespace design patterns in AgentCore Memory",
+            "href": "https://aws.amazon.com/blogs/machine-learning/organizing-agents-memory-at-scale-namespace-design-patterns-in-agentcore-memory"
+          },
+          {
+            "label": "MPBench: From Untrusted Input to Trusted Memory",
+            "href": "https://arxiv.org/abs/2606.04329"
+          }
+        ]
+      }
+    ]
+  },
+  {
     "postedOn": "Dec 2, 2026",
     "blogHeading": "An Agent Skill Is a Supply Chain Artifact, Not a Prompt",
     "slug": "an-agent-skill-is-a-supply-chain-artifact-not-a-prompt",
