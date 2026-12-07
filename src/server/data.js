@@ -920,6 +920,93 @@ export const playGround = [
 
 export const blogs = [
   {
+    "postedOn": "Dec 7, 2026",
+    "blogHeading": "Data Residency Needs a Routing Filter, Not a Provider Preference",
+    "slug": "data-residency-needs-a-routing-filter-not-a-provider-preference",
+    "postedBy": "Shivam Maurya",
+    "postedAt": "AI Infrastructure",
+    "content": "On December 2, AWS began running Claude and OpenAI models inside customer data centers through AI Factories, and a day earlier Amazon opened a gated preview of a Bedrock gateway that chooses a model per request. The same week, Cloudflare announced that multi-provider routing becomes the default for new AI Gateways on December 9. Together they mean the place a prompt is processed is now decided request by request. That turns data residency from a clause in a contract into something you enforce in routing and record in logs.",
+    "sections": [
+      {
+        "heading": "Location became a request attribute",
+        "paragraphs": [
+          "The AWS announcements are easy to read as separate products. AI Factories is deployment topology: Claude served through Amazon Bedrock inside a dedicated deployment in the customer's own data center, with inference running on infrastructure there and prompts and outputs staying on premises. Bedrock Gateway is control plane: applications authenticate through Okta, Microsoft Entra ID, or IAM, the gateway routes each request to a Bedrock model or to a supported external provider using your own credentials, and each request is recorded in your S3 bucket with the caller, model, and cost.",
+          "Together they move something that used to be a constant. Two years ago, which provider processed a prompt was settled when someone picked an SDK and an endpoint, and it changed when someone changed code. Now it can change per request, and three things can change it: the router's choice of model, the provider pool the gateway is allowed to use, and the health of whichever provider was preferred. A location computed at request time has to be recorded at request time, with the same care you give the model version."
+        ],
+        "sources": [
+          {
+            "label": "AWS: AI Factories bring Anthropic and OpenAI models on premises",
+            "href": "https://aws.amazon.com/about-aws/whats-new/2026/12/ai-factories-frontiermodels-on-premises/"
+          },
+          {
+            "label": "Anthropic: Run Claude on premises via AWS AI Factories",
+            "href": "https://claude.com/resources/articles/run-claude-on-premises-via-AWS-AI-factories"
+          }
+        ]
+      },
+      {
+        "heading": "A preference is not a filter",
+        "paragraphs": [
+          "Cloudflare's changelog for multi-provider routing is worth reading closely because it is unusually honest about what a preference means. Provider order is a preference. It does not remove providers from the pool, and the gateway can still choose a different provider if the preferred one is unhealthy. That is exactly right for a gateway whose job is availability.",
+          "It is also the wrong primitive for a residency rule. An allowlist is a constraint; a sort order is an optimization. They should not live in the same configuration field. If processing in the EU is a legal requirement for a class of requests, the EU providers are the pool, not the top of a ranking. In Cloudflare's vocabulary, the allowed-providers setting is where the policy lives, and provider order or sort-by-price are things you tune inside it. Two settings sitting next to each other in a dashboard mean very different things to an auditor.",
+          "The test I would write: tag a request class with a residency requirement, assert that every provider in the resolved pool is in the allowed set, then force the preferred provider to fail and assert the response either comes from another allowed provider or is refused. A failover path nobody has forced is not a failover path. It is a hope with a dashboard."
+        ],
+        "sources": [
+          {
+            "label": "Cloudflare AI Gateway: multi-provider routing",
+            "href": "https://developers.cloudflare.com/changelog/post/2026-12-02-multi-provider-routing"
+          }
+        ]
+      },
+      {
+        "heading": "Defaults and aliases move the boundary",
+        "paragraphs": [
+          "Multi-provider routing becomes the default for new gateways on December 9, while existing gateways keep the providers they use today until the setting is turned on. That rollout is sensible and it has a consequence: two environments running identical application code can have different residency postures, because the difference lives in console state rather than in a diff. A policy that can change without a commit is a policy you cannot review.",
+          "Aliases are the second gap. The same changelog notes that model aliases can access all providers regardless of the routing setting. So when an application asks for a stable model name, the set of providers that request can reach is not necessarily the set configured for the gateway. That is the point to stop expressing location policy at the alias layer. The request should carry its constraint, and something on the path should refuse to serve it when the resolved provider violates it. On the constrained class, fail closed. Choosing to degrade quality is a business decision, and it belongs to whoever owns the constraint rather than to a health check."
+        ],
+        "sources": [
+          {
+            "label": "Cloudflare AI Gateway: multi-provider routing",
+            "href": "https://developers.cloudflare.com/changelog/post/2026-12-02-multi-provider-routing"
+          }
+        ]
+      },
+      {
+        "heading": "Read the scope of the sentence",
+        "paragraphs": [
+          "One sentence in the Bedrock Gateway announcement matters more than the feature list: for Amazon Bedrock models, your prompts stay within AWS. It is true, and it is scoped to Bedrock models. The same post says the gateway also routes to supported external providers using your own credentials. A reader skimming for reassurance keeps the first half and drops the qualifier.",
+          "On-premises has the same texture. Anthropic's page says inference runs entirely on AI infrastructure in the customer's data center and inputs and outputs stay on premises. It also says the deployment is built and operated by AWS, that availability varies by geography, and that new models arrive when they launch in AWS Regions. None of that weakens the claim. It tells you residency is not one property but a bundle: where compute runs, who can operate it, what leaves the site, which model versions are available there, and what happens when the answer to any of those is no.",
+          "Which is why the useful artifact is a table, not a paragraph. Request class, allowed locations, allowed providers, retention, operator access, model versions available at each location, and fallback behavior when none qualifies. Fill it in from documents you have read rather than a summary you were handed, and you will usually find one row nobody can answer."
+        ],
+        "sources": [
+          {
+            "label": "AWS: Amazon Bedrock Gateway and smart routing in gated preview",
+            "href": "https://aws.amazon.com/about-aws/whats-new/2026/12/amazon-bedrock-gateway-smart-routing-gated-preview"
+          },
+          {
+            "label": "Anthropic: Run Claude on premises via AWS AI Factories",
+            "href": "https://claude.com/resources/articles/run-claude-on-premises-via-AWS-AI-factories"
+          }
+        ]
+      },
+      {
+        "heading": "Optimize only inside the allowed set",
+        "paragraphs": [
+          "Smart routing makes a real promise: comparable quality at 40 to 50 percent lower inference cost than always calling the strongest model in a family, from early results, with no published methodology. That is a preview rather than a lie, and it tells you how to evaluate it. On your traffic, per request class, with the cost you actually pay. AWS provides shadow mode for reading the router's choices and projected savings on live traffic before you let it decide anything, which is the honest instrument for this question.",
+          "Watch the blended number. Forty percent across a mix can hide a regression in the small share of requests that carry the decisions you care about, because cheap models handle easy volume well and the hard cases are where quality leaves. Segment before you switch. Total cost is an aggregation; quality is a property of one request.",
+          "Keep the order of operations straight. A router optimizing for cost and quality with no notion of location will eventually buy cheaper tokens by sending a request somewhere it was not allowed to go, and no eval set will flag it, because the output looked fine. The order I want is allowed set from policy, then a quality floor per class, then cheapest inside that. A router can own the second and third steps. The first one should not be delegated to an optimizer.",
+          "And record what actually ran. Gateway logs are complete and they encode the vendor's vocabulary, which makes them a good cross-check and a poor source of truth. Emit your own record per request: resolved provider, location, model version, policy id, reason for the route. Then whether any regulated request left its region becomes a query instead of an interview."
+        ],
+        "sources": [
+          {
+            "label": "AWS: Amazon Bedrock Gateway and smart routing in gated preview",
+            "href": "https://aws.amazon.com/about-aws/whats-new/2026/12/amazon-bedrock-gateway-smart-routing-gated-preview"
+          }
+        ]
+      }
+    ]
+  },
+  {
     "postedOn": "Dec 4, 2026",
     "blogHeading": "A Shared Agent Memory Needs Provenance, Not Just Recall",
     "slug": "a-shared-agent-memory-needs-provenance-not-just-recall",
