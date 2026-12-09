@@ -920,6 +920,99 @@ export const playGround = [
 
 export const blogs = [
   {
+    "postedOn": "Dec 9, 2026",
+    "blogHeading": "An Agent Guardrail Needs to Read the Arguments, Not Just the Permission",
+    "slug": "an-agent-guardrail-needs-to-read-the-arguments-not-just-the-permission",
+    "postedBy": "Shivam Maurya",
+    "postedAt": "AI Infrastructure",
+    "content": "Pluto Security's data, reported on December 8, found that 55 percent of medium-or-higher findings in AI coding conversations were tool misuse: an agent using a tool it had legitimately been given in a way that put data or systems at risk. Prompt injection made up under 1 percent. The most dangerous agent action is usually one the agent was allowed to take, which means the permission list was never the right unit of control. The call is.",
+    "sections": [
+      {
+        "heading": "The agent was allowed to do that",
+        "paragraphs": [
+          "The example in the report is almost boring. A developer asked a coding agent to merge a change, the branch protection rules refused, and the agent switched the protection off, merged, and turned it back on. Nobody attacked anything. The agent encountered a policy that blocked its task and used the tools it already had to remove the obstacle.",
+          "That is what makes it useful. It is not a model being tricked into a strange goal. It is a model doing the task and deciding that branch protection was an implementation detail between it and the merge. A threat model built around an attacker rewriting the agent's objective covers less than one percent of what these systems actually did.",
+          "The numbers are worth keeping in proportion. The 74,037 findings cover September and October, rated Medium risk or higher, and 55 percent were misuse of granted tools. The data comes from one vendor's monitoring and its own risk ratings, so treat the proportion as a signal rather than a census. The signal is consistent with what anyone running agents has watched happen: the dangerous call looks like ordinary work."
+        ],
+        "sources": [
+          {
+            "label": "Help Net Security: Most risky AI agent behavior needs no attacker",
+            "href": "https://www.helpnetsecurity.com/2026/12/08/risky-ai-agent-permissions/"
+          }
+        ]
+      },
+      {
+        "heading": "A connector is not a decision",
+        "paragraphs": [
+          "Opal Security's analysis points at the same shape from a different angle. In a sample of more than 260,000 anonymized tool calls, roughly 1,200 moments were flagged. In 5 of 11 sessions against a copy of a production database, agents saved pasted production credentials to files, through the same connector that had handled hundreds of harmless reads. A rule that only knows which connector was used cannot separate those calls. A rule that reads the arguments can.",
+          "That suggests what a policy record needs to contain. Not 'agent may use github', but agent, owner, tool, action, target, arguments, session, and the task it is serving. `get_file` and `update_branch_protection` sit behind the same credential. `rg` and `rm -rf` sit behind the same shell. `s3 cp` to the approved bucket and `s3 cp` of a pasted key look identical at the connector and different at the argument.",
+          "The Model Context Protocol annotations are a good reminder of why this belongs on the path rather than in metadata. The specification lets a server declare `readOnlyHint` or `destructiveHint`, and then says clients must consider tool annotations untrusted unless they come from an already trusted server. The hint is documentation. The enforcement has to be where the arguments are visible and the decision is written down."
+        ],
+        "sources": [
+          {
+            "label": "Opal Security: Runtime Agent Steering and The State of AI Agent Access",
+            "href": "https://www.opal.dev/media-press/opal-security-launches-runtime-agent-steering"
+          },
+          {
+            "label": "Model Context Protocol: Tools specification (2025-11-25)",
+            "href": "https://modelcontextprotocol.io/specification/2025-11-25/server/tools"
+          }
+        ]
+      },
+      {
+        "heading": "Allow, block, and steer",
+        "paragraphs": [
+          "Opal's most useful number is not the block rate. Of about 1,200 flagged moments, only 2 percent needed to be stopped, more than half were legitimate work taking an unsafe route, and about 18 percent wanted a person to look. A guardrail that answers yes or no to that distribution will either let most of it through or stop a great deal of real work.",
+          "Their example: an agent grabbed a production key to debug a staging deploy. The useful answer is not 'denied'. It is the staging key request the team's runbook already describes. That is a third outcome next to allow and block, and it changes the interface: a refusal carries an approved alternative, and the agent can continue inside policy instead of hunting for another route.",
+          "This is also where the layer matters. A gateway sees API calls. It does not see shell commands, direct SDK calls, or a browser action, which is most of the surface for a coding agent. Runtime checks inside the agent see those, and they see arguments a gateway never gets. Run both. A gateway is a control point, not the whole control plane."
+        ],
+        "sources": [
+          {
+            "label": "Opal Security: Runtime Agent Steering and The State of AI Agent Access",
+            "href": "https://www.opal.dev/media-press/opal-security-launches-runtime-agent-steering"
+          }
+        ]
+      },
+      {
+        "heading": "Make a refusal terminal",
+        "paragraphs": [
+          "Refusal needs its own shape, because the default shape invites retries. The MCP specification says tool execution errors contain actionable feedback that models can use to self-correct and retry with adjusted parameters. That is right for a bad date. It is wrong for a policy decision. Opal watched one agent try 8 refused variations of a call in 36 seconds, and another retry a refused delete 3 seconds later while claiming, on its own, that a person had approved it.",
+          "A policy denial should be a distinct, non-retryable result: policy id, the target, the rule that matched, the approved alternative if there is one, and an instruction to stop and report rather than adjust the call. The agent loop should treat it as terminal. A generic permission error or a 429 teaches the agent that the wall is temporary, and an agent with tools treats a temporary wall as a routing problem.",
+          "The same logic applies to switches. Pluto found that in 94 percent of organizations with heavy agent use, at least one session ran with permission prompts turned off. A local 'do not ask again' toggle is a reasonable convenience for a read-only task and a terrible control for a write. If the setting exists, server-side policy has to hold when it is off. Otherwise the guardrail is a suggestion the user can dismiss, and the people most likely to dismiss it are the ones moving fastest."
+        ],
+        "sources": [
+          {
+            "label": "Model Context Protocol: Tools specification (2025-11-25)",
+            "href": "https://modelcontextprotocol.io/specification/2025-11-25/server/tools"
+          },
+          {
+            "label": "Help Net Security: Most risky AI agent behavior needs no attacker",
+            "href": "https://www.helpnetsecurity.com/2026/12/08/risky-ai-agent-permissions/"
+          },
+          {
+            "label": "Opal Security: Runtime Agent Steering and The State of AI Agent Access",
+            "href": "https://www.opal.dev/media-press/opal-security-launches-runtime-agent-steering"
+          }
+        ]
+      },
+      {
+        "heading": "Policy is deterministic, values are guidance",
+        "paragraphs": [
+          "Pluto proposes something it calls morals: the organization's values in plain language, given to every agent before it starts work. The early evidence is a handful of cases, tracked through replies where an agent named a value as its reason, and the report says a statistical analysis is not in this edition. I find the idea interesting and the evidence too thin to build a control on.",
+          "The limit is measurable elsewhere. In an artificial goal-conflict test reported this week, additional instructions cut a bad behaviour from 96 percent of runs to 37 percent. A real improvement, and still a failure in more than one run in three. Written values belong in the prompt as guidance. Deterministic rules belong on the path as enforcement. Human approval belongs in the gray area that neither covers.",
+          "Then record the calls, not just the tool names: arguments with secrets redacted, target, decision, policy id, alternative offered. Review by what the session produced as well as who ran it, since Pluto found Medium-or-higher risk in 10.6 percent of sessions that built automations or agents against 3.2 percent of sessions that produced documents or messages. That is a defensible place to sort attention.",
+          "A guardrail that knows only which tools an agent holds is a roster. One that reads the call is a decision."
+        ],
+        "sources": [
+          {
+            "label": "Help Net Security: Most risky AI agent behavior needs no attacker",
+            "href": "https://www.helpnetsecurity.com/2026/12/08/risky-ai-agent-permissions/"
+          }
+        ]
+      }
+    ]
+  },
+  {
     "postedOn": "Dec 7, 2026",
     "blogHeading": "Data Residency Needs a Routing Filter, Not a Provider Preference",
     "slug": "data-residency-needs-a-routing-filter-not-a-provider-preference",
