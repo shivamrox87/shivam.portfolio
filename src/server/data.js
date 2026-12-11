@@ -920,6 +920,112 @@ export const playGround = [
 
 export const blogs = [
   {
+    "postedOn": "Dec 11, 2026",
+    "blogHeading": "A Hosted Agent Splits the Control Plane From the Compute Plane",
+    "slug": "a-hosted-agent-splits-the-control-plane-from-the-compute-plane",
+    "postedBy": "Shivam Maurya",
+    "postedAt": "AI Infrastructure",
+    "content": "On December 2, AWS put Claude Managed Agents for Amazon Bedrock into preview: Bedrock runs the agent and stores its memory and session history, while the tools and the code stay in the customer's AWS account. Microsoft followed on December 7 with Foundry-hosted agents that run on your own AKS cluster, and Red Hat shipped AI 3.6 on December 8 with what it calls an integrated control plane for models and agents across hybrid environments. Three vendors, one week, one idea from three directions: the part of an agent platform that decides and the part that executes are now separately deployable. Managed or self-hosted is no longer the useful question. Where the seam sits is.",
+    "sections": [
+      {
+        "heading": "Three ways to draw the line",
+        "paragraphs": [
+          "AWS draws the line through the agent. The harness is a service AWS operates, and Bedrock runs the agent loop and keeps its memory and session history. The tools and the code the agent runs stay in the customer's account, and IAM decides what it can reach. You get the difficult part managed and keep the part that touches your systems.",
+          "Microsoft draws it underneath. Hosted agents in Foundry Agent Service can now run on an AKS cluster you operate, with the same APIs, azd flow and endpoint as the fully managed option. Foundry installs its components, manages and invokes the agents, and routes each call. The compute is yours.",
+          "Red Hat draws it around the whole thing. AI 3.6 is framed as an integrated control plane for models and agents across hybrid environments, with OpenShell in technology preview running existing agent frameworks inside isolated sandboxes with delegated identities, MCP Gateway generally available to screen tool traffic and validate caller identity, and multi-cluster inference, in technology preview, routing requests by site conditions, data-residency policies and access controls.",
+          "These are three products, not three tiers of one. But they answer the same five questions, and the answers are the architecture: who invokes the agent, who holds session state, where tools execute, which identity acts, and where the evidence lands. A diagram that doesn't answer those is a logo diagram."
+        ],
+        "sources": [
+          {
+            "label": "AWS: Claude Managed Agents for Amazon Bedrock and AI Factories",
+            "href": "https://www.aboutamazon.com/news/aws/aws-anthropic-claude-on-premises-managed-agents"
+          },
+          {
+            "label": "Microsoft Foundry: Hosted agents on your own AKS cluster",
+            "href": "https://devblogs.microsoft.com/foundry/hosted-agents-on-your-own-aks-public-preview/"
+          },
+          {
+            "label": "Red Hat: AI 3.6 brings autonomous agents under enterprise control",
+            "href": "https://www.redhat.com/en/about/press-releases/red-hat-brings-autonomous-ai-agents-under-enterprise-control-red-hat-ai-36"
+          }
+        ]
+      },
+      {
+        "heading": "Sessions are the unit of capacity",
+        "paragraphs": [
+          "Microsoft's post is unusually specific about the runtime, which makes it the useful one to read. Each session runs as its own pod in a lightweight VM, using AKS pod sandboxing, on a dedicated agent node pool. Concurrency comes from the node pool's capacity, not from a fixed session limit.",
+          "That sentence rewrites capacity planning. A request is short. A session lasts as long as a conversation, a build, or a person's lunch. If a session holds a pod, the utilisation metric that matters is residency time, not tokens per second. An agent waiting on a human shows almost no CPU and still occupies its slot. A CPU-based autoscaler will fill the pool with idle sessions and then fail the next real one, because nothing in the graph looked busy. You need a queue with a deadline and a policy for closing a session that has been open for forty minutes and has done nothing.",
+          "The preview also doesn't support memory snapshots. A session is therefore not portable between hosts: draining a node for a patch or a spot reclaim ends the conversations on it, and the platform can't hand them back. That is an argument for knowing which sessions can be interrupted, and for keeping the agent's working state in your own store so a retry can resume from something other than a dead pod."
+        ],
+        "sources": [
+          {
+            "label": "Microsoft Foundry: Hosted agents on your own AKS cluster",
+            "href": "https://devblogs.microsoft.com/foundry/hosted-agents-on-your-own-aks-public-preview/"
+          }
+        ]
+      },
+      {
+        "heading": "Two identities, and only one of them is the agent's",
+        "paragraphs": [
+          "Every hosted-agent product has two identities: the one that installs and invokes the agent, and the one the agent uses to reach your tools. They are not the same role and should not share a policy.",
+          "Microsoft makes the first one visible. Depending on the subscription, Foundry installs its components through AKS Run Command, and that path needs the AKS Cluster Admin Role and the AKS RBAC Cluster Admin role for the hosting identity, or cluster-admin bound in place of the second. Read that carefully: the powerful credential belongs to the thing that deploys, not to the thing that acts. The agent's permissions can be narrow and the cluster still be exposed, because the path to those roles runs through whoever can edit the Foundry resource.",
+          "The other side has the mirror-image failure. With AWS, IAM governs what the agent reaches, which is the right control until the role attached to the tools becomes a convenience bucket that every new integration widens. Red Hat names the pattern directly: delegated identities, so the agent gets an identity scoped to the sandbox and the action rather than inheriting whatever the host was born with. Write the two roles down separately, and review the installer's role like a production admin credential, because that's what it is."
+        ],
+        "sources": [
+          {
+            "label": "Microsoft Foundry: Hosted agents on your own AKS cluster",
+            "href": "https://devblogs.microsoft.com/foundry/hosted-agents-on-your-own-aks-public-preview/"
+          },
+          {
+            "label": "AWS: Claude Managed Agents for Amazon Bedrock and AI Factories",
+            "href": "https://www.aboutamazon.com/news/aws/aws-anthropic-claude-on-premises-managed-agents"
+          },
+          {
+            "label": "Red Hat: AI 3.6 brings autonomous agents under enterprise control",
+            "href": "https://www.redhat.com/en/about/press-releases/red-hat-brings-autonomous-ai-agents-under-enterprise-control-red-hat-ai-36"
+          }
+        ]
+      },
+      {
+        "heading": "Evidence has to cross the seam",
+        "paragraphs": [
+          "The access claims in these releases are specific, and worth taking literally. AWS says customer data isn't shared with Anthropic, that AWS operators can't access session data, and that customers control each agent's reach through IAM. Red Hat's MCP Gateway validates caller identity for routed tools and tracks ownership, version and retirement. Those are statements about who can reach the data. They are not yet a statement about whether you can reconstruct what happened.",
+          "When the control plane logs the invocation and your cluster logs the tool execution, the only thing joining the two records is an identifier. If the session or trace id the platform gives you is not the one your tool server sees, you have two half-incidents. Ask for the id before the first deployment, propagate it into every tool call, and pull one session from both sides as an acceptance test.",
+          "Storage has the same seam. Bedrock keeps memory and session history for managed agents. On a cluster you operate, the session runs in your cluster while the platform still invokes it, and the post doesn't say where the transcript lives. That is the first question for the design review, because whoever holds the transcript owns the answer to a deletion request, a retention window, or an export."
+        ],
+        "sources": [
+          {
+            "label": "AWS: Claude Managed Agents for Amazon Bedrock and AI Factories",
+            "href": "https://www.aboutamazon.com/news/aws/aws-anthropic-claude-on-premises-managed-agents"
+          },
+          {
+            "label": "Red Hat: AI 3.6 brings autonomous agents under enterprise control",
+            "href": "https://www.redhat.com/en/about/press-releases/red-hat-brings-autonomous-ai-agents-under-enterprise-control-red-hat-ai-36"
+          }
+        ]
+      },
+      {
+        "heading": "What I would test before trusting the split",
+        "paragraphs": [
+          "Four tests, all cheap, none of which a demo will run.",
+          "Drain a node in the middle of a session and watch what the user sees. Revoke one tool permission and confirm the agent gets a terminal policy error rather than retrying the same call. Cut egress from the agent node pool and see which call fails first, because the first failure is the real data path. Then remove the installer identity's roles after provisioning and check whether the platform keeps invoking. That tells you whether cluster admin is install-time or standing risk, which is the difference between a setup step and an unowned credential.",
+          "The bill is part of the test. Microsoft charges for AKS from the start and adds a separate hosted-agent charge, so an idle cluster with no sessions still costs money. AWS splits cost across the managed harness and the tool compute in your account. A cost per completed task that only looks good because the cluster was already running something else is not a comparison.",
+          "For a year, managed or self-hosted was the question, and the answer was mostly about procurement. In one week it became specific: where the session runs, what survives when it stops, who can read the transcript, and which identity can end it. Those are answerable before you deploy."
+        ],
+        "sources": [
+          {
+            "label": "Microsoft Foundry: Hosted agents on your own AKS cluster",
+            "href": "https://devblogs.microsoft.com/foundry/hosted-agents-on-your-own-aks-public-preview/"
+          },
+          {
+            "label": "AWS: Claude Managed Agents for Amazon Bedrock and AI Factories",
+            "href": "https://www.aboutamazon.com/news/aws/aws-anthropic-claude-on-premises-managed-agents"
+          }
+        ]
+      }
+    ]
+  },
+  {
     "postedOn": "Dec 9, 2026",
     "blogHeading": "An Agent Guardrail Needs to Read the Arguments, Not Just the Permission",
     "slug": "an-agent-guardrail-needs-to-read-the-arguments-not-just-the-permission",
