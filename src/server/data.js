@@ -920,6 +920,144 @@ export const playGround = [
 
 export const blogs = [
   {
+    "postedOn": "Dec 16, 2026",
+    "blogHeading": "A Forked Agent Sandbox Is a New Principal, Not a Clone",
+    "slug": "a-forked-agent-sandbox-is-a-new-principal-not-a-clone",
+    "postedBy": "Shivam Maurya",
+    "postedAt": "AI Infrastructure",
+    "content": "On December 15, Fly.io made Sprites 2.0 generally available: persistent Linux environments for agents that sleep, wake, checkpoint, and fork. The announcement reads like a feature list, but the interesting part is the boundary a fork draws. A fork gets its own copy of the disk, the services, the labels, and the network policy as they stood at fork time. It does not get the agent's memory, the process that was running, or the side effects it already produced in the outside world. Treat a fork as a new principal, not a clone.",
+    "sections": [
+      {
+        "heading": "A checkpoint captures the disk, not the moment",
+        "paragraphs": [
+          "The Sprites checkpoint docs are unusually clear about what is and is not saved. A checkpoint is a copy-on-write snapshot of the writable filesystem overlay: files, installed packages, dotfiles, and databases stored on disk, including SQLite and git repositories. Running processes, in-memory state, and open network connections are out. The base image is not copied, and a new checkpoint stores only the blocks changed since the previous one.",
+          "Creation is also not a stop-the-world event. Copy-on-write means the Sprite keeps working while the snapshot is taken. That is good for latency and awkward for anyone who assumed a checkpoint was a transaction boundary. The docs do not promise crash consistency or a quiesce step. If a process holds a half-written build artifact or a database with an open write transaction when the snapshot runs, the checkpoint records whatever bytes reached the filesystem.",
+          "The last five checkpoints are mounted read-only inside the Sprite at /.sprite/checkpoints, so an agent or a person can diff them without restoring. Automatic checkpoints also exist and are pruned over time; the docs describe them as a safety net, not a durable plan. The practical consequence is that the durable part of an agent's memory has to be a file you chose to write, not a variable in a running process. Quiesce what has to be consistent before a checkpoint, and treat the rest as reproducible from source rather than from the snapshot."
+        ],
+        "sources": [
+          {
+            "label": "Sprites docs: Checkpoints",
+            "href": "https://docs.fly.io/sprites/concepts/checkpoints"
+          },
+          {
+            "label": "Sprites docs: Sprites 2 overview",
+            "href": "https://docs.fly.io/sprites/sprites-2/overview"
+          }
+        ]
+      },
+      {
+        "heading": "A fork copies the disk. It does not copy the consequences.",
+        "paragraphs": [
+          "The fork API copies the checkpoint's filesystem, its services, the source Sprite's current config and labels, and the network policy as it stood at fork time. The overview puts the limit plainly: a fork copies disk, not memory or running processes. That makes forks a good fit for the jobs Fly names, such as a tuned golden image for each customer's agent or a disposable preview environment for each branch.",
+          "What does not fork is everything the original did outside its disk. If the first run sent an email, opened a pull request, posted a message, charged a card, or deleted a record, the fork starts with none of that history and the ability to do it all again. Two forks from the same checkpoint are two actors sharing one real set of accounts. The repository might be isolated; the calendar invite is not.",
+          "That does not make forking unsafe. It makes it a scope decision. Forks are at their best for speculative work: edit, test, build, render a patch. When a fork needs to touch a shared system, write the result somewhere the parent can review and let one designated actor apply it. If the fork's disk should be as disposable as its purpose, create it with an ephemeral disk. It is rebuilt from the checkpoint on every cold start and resets when the Sprite goes cold, so anything worth keeping has to leave the fork as an artifact."
+        ],
+        "sources": [
+          {
+            "label": "Sprites docs: Fork a Sprite from a checkpoint",
+            "href": "https://docs.fly.io/sprites/api/2026-12-01/checkpoints/fork-a-sprite-from-a-checkpoint"
+          },
+          {
+            "label": "Sprites docs: Sprites 2 overview",
+            "href": "https://docs.fly.io/sprites/sprites-2/overview"
+          },
+          {
+            "label": "Fly.io: Sprites 2.0 is generally available",
+            "href": "https://fly.io/blog/sprites-2/"
+          }
+        ]
+      },
+      {
+        "heading": "Policy is a snapshot. Authority is a decision.",
+        "paragraphs": [
+          "The network side is where forks surprise people. A Sprite ships with unrestricted outbound access by default. A network policy is opt-in and applied from outside the Sprite; inside, it is a read-only file at /.sprite/policy/network.json, so a process running in the VM cannot rewrite its own egress rules. Once applied, allow and deny rules match exact hosts, subdomain wildcards, or everything. Raw IP connections are blocked unless the IP came from an allowed domain, private IPs are always blocked, and tightening a policy reloads live and drops connections to newly blocked domains.",
+          "The catch is inheritance. A fork takes a snapshot of the network policy at fork time, and later changes to the source do not propagate to forks that already exist. Tighten the source after an incident and every fork created before the change keeps the old rules. If you treat policy as a property of the base image, you will miss this. Apply policy to the fleet by label or re-derive it at fork creation, and read the file inside a fork instead of assuming it followed the source.",
+          "Credentials behave differently, and better. Sprites Connectors keep the provider token encrypted in the organization's database and never inside the Sprite. The gateway authenticates the calling Sprite by its identity, checks the access policy, then forwards the request with the credential attached, so the Sprite knows only a gateway URL. Access is deny-by-default and can be scoped by name prefix, by labels, or to specific API paths, with block rules winning over allow rules. That means the fork's identity, not its disk contents, decides which credential it can borrow. Inherit labels wholesale and you may also inherit the authority those labels grant. Name and label forks deliberately: the network policy decides what a Sprite may reach, and Connectors decide what it may reach as."
+        ],
+        "sources": [
+          {
+            "label": "Sprites docs: Networking",
+            "href": "https://docs.fly.io/sprites/concepts/networking"
+          },
+          {
+            "label": "Sprites docs: Connectors",
+            "href": "https://docs.fly.io/sprites/concepts/connectors"
+          },
+          {
+            "label": "Sprites docs: Fork a Sprite from a checkpoint",
+            "href": "https://docs.fly.io/sprites/api/2026-12-01/checkpoints/fork-a-sprite-from-a-checkpoint"
+          }
+        ]
+      },
+      {
+        "heading": "Restore is destructive, and wake is not resume",
+        "paragraphs": [
+          "A restore does not rewind the environment gently. It replaces the writable overlay with the checkpoint's state, restarts the environment, and terminates active sessions. Processes launched manually do not come back; services configured on the Sprite are brought up again. The same distinction shows up at wake. Files, installed packages, git repositories, and on-disk databases survive a cold start; running processes, in-memory state, open connections, and anything in /tmp do not.",
+          "This is ordinary machine service management applied to an agent, and it catches scaffolding built in a terminal session. If the agent loop, its queue consumer, or its MCP server was started interactively, a cold wake leaves a healthy filesystem and no worker. Put long-lived processes in systemd units or containers that the Sprite brings back on boot. Fly's announcement points out that full systemd, including Docker, works inside a Sprite for exactly this reason.",
+          "One property here is worth designing around instead of fighting. The new orchestrator starts a Sprite wherever capacity exists and moves the disk with it, but it guarantees that a Sprite is never running in two places at once. That is what keeps two hosts from corrupting one filesystem. It is also a reminder that a Sprite is a single writer. If you want parallel exploration, create forks; do not try to mount one Sprite's disk from two control planes."
+        ],
+        "sources": [
+          {
+            "label": "Sprites docs: Checkpoints",
+            "href": "https://docs.fly.io/sprites/concepts/checkpoints"
+          },
+          {
+            "label": "Sprites docs: Lifecycle",
+            "href": "https://docs.fly.io/sprites/concepts/lifecycle"
+          },
+          {
+            "label": "Fly.io: Sprites 2.0 is generally available",
+            "href": "https://fly.io/blog/sprites-2/"
+          }
+        ]
+      },
+      {
+        "heading": "The fork is a principal, so write the principal down",
+        "paragraphs": [
+          "The interesting numbers in the API are the limits, because they show what the platform expects people to do with forks. A checkpoint can have 10,000 live forks, or 100 if the source Sprite is itself a fork. Fork chains stop at eight ancestors, and forks are rate-limited to 30 per minute per Sprite. Forks also own disk blocks that are billed as storage, and sleeping Sprites still pay for stored data. These are cheap enough that forks should be created per task and deleted when the task ends, not kept as pets.",
+          "What I would put in a fork request is not just a checkpoint id. A fork needs a name and labels that say which task and branch it belongs to, because name prefixes and labels are the hooks connector policies use. It needs a network policy chosen for that task instead of whatever the source had when it forked. It needs a decision on whether its disk is durable or ephemeral. And it needs an owner or expiry, since deleting a fork frees both its storage and its slot under the checkpoint. If your platform wraps the fork call, make those fields required instead of inherited.",
+          "The same discipline applies to the services a fork can call. Inside the organization, Sprites reach each other's HTTP and TCP services only through grants, and the announcement describes services that wake on an incoming connection once a grant allows it. That is a useful primitive: a file-holding Sprite can sleep until another Sprite asks for something. It also means a grant is an authorization edge. Granting a service to a label or name prefix hands it to every current and future fork that matches, so grants deserve the same review as the network rules."
+        ],
+        "sources": [
+          {
+            "label": "Sprites docs: Fork a Sprite from a checkpoint",
+            "href": "https://docs.fly.io/sprites/api/2026-12-01/checkpoints/fork-a-sprite-from-a-checkpoint"
+          },
+          {
+            "label": "Sprites docs: Sprites 2 overview",
+            "href": "https://docs.fly.io/sprites/sprites-2/overview"
+          },
+          {
+            "label": "Fly.io: Sprites 2.0 is generally available",
+            "href": "https://fly.io/blog/sprites-2/"
+          }
+        ]
+      },
+      {
+        "heading": "Four tests before I trust a fork",
+        "paragraphs": [
+          "Create a fork, then tighten the source's network policy to deny a domain the fork could reach before. Try the domain from inside the fork. If the old rule still holds, the snapshot is real and your fleet updates need another mechanism.",
+          "Wake a cold fork and check which processes are listening. If the agent worker is missing and only the filesystem returned, its unit file is missing a supervisor. Then call a connector from two forks with different labels and confirm that only the one whose labels match the policy gets a response; if both do, the labels are not scoping what you think they are. Finally, run a fork with an ephemeral disk through a cold start and confirm the scratch you wrote is gone. That is the right outcome, and it proves the boundary is where the docs say it is.",
+          "A forkable environment is a genuinely new capability, and it is easy to read the product page as \"clone your agent.\" The more accurate reading is that the disk is cheap to copy while everything that makes an agent an actor is not: its memory, its live process, its past actions, and its grants. A fork starts the first two fresh and inherits the last two by policy. Decide which before the first fork, and the environment gets easier to use: one computer per task, a policy per computer, and one actor per external effect."
+        ],
+        "sources": [
+          {
+            "label": "Sprites docs: Networking",
+            "href": "https://docs.fly.io/sprites/concepts/networking"
+          },
+          {
+            "label": "Sprites docs: Connectors",
+            "href": "https://docs.fly.io/sprites/concepts/connectors"
+          },
+          {
+            "label": "Simon Willison: Using Fly Sprites as a sandboxed code execution environment for Datasette Agent",
+            "href": "https://simonwillison.net/2026/Dec/15/fly-sprites-datasette-agent/"
+          }
+        ]
+      }
+    ]
+  },
+  {
     "postedOn": "Dec 14, 2026",
     "blogHeading": "The No-Internet Promise Is a Claim, Not a Control",
     "slug": "the-no-internet-promise-is-a-claim-not-a-control",
