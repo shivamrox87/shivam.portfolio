@@ -920,6 +920,151 @@ export const playGround = [
 
 export const blogs = [
   {
+    "postedOn": "Dec 18, 2026",
+    "blogHeading": "A Workload Authorization Grant Needs a Subject Check, Not Just a Signature",
+    "slug": "a-workload-authorization-grant-needs-a-subject-check-not-just-a-signature",
+    "postedBy": "Shivam Maurya",
+    "postedAt": "AI Infrastructure",
+    "content": "On December 8, Anthropic announced support for Workload Authorization Grant (WAG), an OAuth-based draft standard co-authored with engineers from Defakto, Okta, OpenAI, and Ping Identity. It is built for the agent with nobody behind it: a background workload that needs access to a system without a shared API key or a borrowed bot account. The platform signs a short-lived grant naming one agent, and the resource's authorization server exchanges it for an access token. The interesting engineering is not issuance. It is what the verifier checks after the signature.",
+    "sections": [
+      {
+        "heading": "The agent with nobody behind it",
+        "paragraphs": [
+          "Most agent authorization conversations assume a person at the keyboard: the user is present, the assistant acts for them, and the problem is delegation. Many useful agents are not like that. They triage tickets overnight, watch infrastructure, or run a pipeline on a schedule. With no one to log in, teams fall back to a bot user or an employee's credentials, which breaks when that person leaves, or quietly keeps access they should not have. Or they store a static key for every agent at every resource server, which collapses once an enterprise has hundreds of agents, one per channel, repository, or pipeline. Neither gives each agent an identity that security can see and revoke.",
+          "WAG extends the Cross App Access model from user delegation to workloads acting on their own behalf. An administrator registers the agent platform as a trusted Workload Identity Provider at the resource's authorization server, once. The platform issues a short-lived signed JWT naming one agent, and the agent presents it at the token endpoint as an RFC 7523 JWT bearer grant with the resource it wants (RFC 8707). The authorization server matches the grant to its one registration for that platform, verifies it with that platform's keys, applies its own policy, and returns a short-lived access token. No per-agent client registration, and no refresh token.",
+          "The standard is early. The IETF draft calls itself an exploratory individual draft, not a working group document, though it is in an adoption call in the WIMSE working group. Implementation is already real: public beta in Claude Tag, private beta in Claude Managed Agents, and a December 9 release note adding it to self-hosted Claude Managed Agents. Datadog and PostHog support it in their MCP servers, Defakto supports it as an identity provider, Okta is building support, and Anthropic says CVS Health uses it to connect Managed Agents to internal MCP servers. That is enough running code to study the parts that will bite."
+        ],
+        "sources": [
+          {
+            "label": "Anthropic: Workload Authorization Grant: an open standard for secure agent access",
+            "href": "https://claude.com/resources/articles/workload-authorization-grant"
+          },
+          {
+            "label": "Aaron Parecki: The Workload Authorization Grant: Cross App Access for Agents Without Users",
+            "href": "https://aaronparecki.com/2026/12/08/12/workload-authorization-grant"
+          },
+          {
+            "label": "oauth.net: Workload Authorization Grant",
+            "href": "https://oauth.net/workload-authorization-grant/"
+          },
+          {
+            "label": "Claude Platform release notes",
+            "href": "https://platform.claude.com/docs/en/release-notes/overview"
+          }
+        ]
+      },
+      {
+        "heading": "What is inside the grant",
+        "paragraphs": [
+          "The grant is deliberately small. It is a JWT with typ oauth-wag+jwt and, in the Claude implementation, ES256, signed by the Workload Identity Provider. Its claims are iss for the provider's issuer identifier, sub for the agent's opaque, immutable identifier, aud for the authorization server's issuer identifier, plus iat, nbf, exp, and jti. It can carry scope and further claims about the agent. The draft insists that the agent identifier be unique within the issuer, never reassigned, and compared case-sensitively, and that an authorization server key its records on issuer plus subject, never subject alone.",
+          "Anthropic's two implementations deploy the same draft differently. Claude Managed Agents gives each customer its own issuer URL under identity.anthropic.com/issuers/, and the grant expires at most 45 seconds after issue. Its subject is built from tenant and agent ID, and claims include workspace, agent_id, nickname, platform, scope, and optionally aud_tenant. A vault credential names the MCP server, not the agent: agents sharing a vault still get separate grants with their own agent IDs and access tokens. Sessions of one agent share its token, and an inline agent or outcome evaluation uses the session agent's token. The docs' example token response uses a 300-second access token.",
+          "Claude Tag is different. One issuer, identity.anthropic.com/agents, serves every organization, and its tokens last 10 minutes. The subject is a wimse:// URI containing the organization ID and agent ID, and claims include tenant, agent_id, and sometimes platform, slack_workspace_id, and slack_channel_id. In Claude Tag an agent belongs to a Slack channel: recreating the channel creates a new agent ID, and sharing or unsharing it in an Enterprise Grid can change the ID in its tokens. The token carries no claim naming a person and no groups, roles, or scope claims. Both flows tell the verifier which agent is calling; the deployment shape decides what the verifier still has to prove."
+        ],
+        "sources": [
+          {
+            "label": "Claude docs: Workload authorization grants",
+            "href": "https://platform.claude.com/docs/en/managed-agents/workload-authorization-grants"
+          },
+          {
+            "label": "Claude docs: Accept workload authorization grants",
+            "href": "https://platform.claude.com/docs/en/managed-agents/accept-workload-authorization-grants"
+          },
+          {
+            "label": "Claude Tag docs: Identity token reference",
+            "href": "https://claude.com/docs/claude-tag/admins/federated-access/token-reference"
+          }
+        ]
+      },
+      {
+        "heading": "A signature proves the issuer, not the tenant",
+        "paragraphs": [
+          "This decides whether a WAG deployment is safe. With Managed Agents, each customer has its own issuer, so registering that issuer URL binds the trust anchor to one organization. With Claude Tag, one issuer serves every organization, and signature, audience, and expiry prove only that Anthropic issued the token. Another organization's token passes all three checks. Anthropic's docs are direct about the fix: authorize on the subject. Pinning exact subjects of your own agents is strongest, with the caveat that the list changes when channels are recreated or shared. At minimum, require sub to start with your organization's subject prefix, or pin issuer together with the tenant claim, which carries the organization ID.",
+          "The draft's security considerations say the same: Workload Identity Providers that share an issuer share its keys, so the claim that tells them apart is only as trustworthy as the party signing for all of them. A registration for a shared issuer that names no differentiating claim trusts every provider under it. On a multi-tenant resource, that is a cross-tenant door. Issuer plus subject is the agent's identity; nickname is not. Nickname is free text set at the platform, not unique, changeable, and able to imitate another agent or a person with lookalike characters, and the draft says it must not be used in an authorization decision or as an identifier. Managed Agents truncates it to 64 characters and says it might be absent. Keep it in the UI, out of policy.",
+          "Make the tenant claim name and expected value, or the accepted subject prefix, required fields of the Workload Identity Provider registration rather than lines in a token handler someone can forget. Then remember which verifier sees which claims. Claude Tag points every verifier at sub, and notes that a gateway or authorization server that can read every claim may use tenant and agent_id instead, since they repeat the subject's two parts. An AWS trust policy can match only sub and aud; a Google Cloud attribute condition can read sub or tenant. Enforce where the claims are visible, then test with a token from another organization signed by the same issuer. If it is accepted, nothing else about the setup matters."
+        ],
+        "sources": [
+          {
+            "label": "Claude Tag docs: Identity token reference",
+            "href": "https://claude.com/docs/claude-tag/admins/federated-access/token-reference"
+          },
+          {
+            "label": "IETF draft: Workload Authorization Grant (draft-carleton-workload-authz-grant-02)",
+            "href": "https://datatracker.ietf.org/doc/draft-carleton-workload-authz-grant/02/"
+          },
+          {
+            "label": "Claude docs: Accept workload authorization grants",
+            "href": "https://platform.claude.com/docs/en/managed-agents/accept-workload-authorization-grants"
+          }
+        ]
+      },
+      {
+        "heading": "Just-in-time agents change what you have to track",
+        "paragraphs": [
+          "WAG's best property is that new agents need no provisioning. An authorization server must accept an agent identifier it has never seen if the grant comes from a trusted platform. That is what makes one agent per channel or pipeline practical. The cost arrives later: the acceptable set grows at the platform with no action at the authorization server, and every new agent creates state there. The draft suggests capping new agents per registration. In practice that means rate limits on exchanges and new subjects per window, plus an alert when the agent count jumps. Anthropic limits how many grants it signs per organization per minute, and backs off after a refusal.",
+          "Agent lifecycle shows up in the audit log. In Claude Tag, recreating a Slack channel produces a new agent ID, so a record keyed on a human-readable name would merge two actors or split one. Store issuer and subject as the identity, keep nickname and workspace as display metadata, and log the grant's jti beside the access token identifier so the exchange joins back to the platform's record. The draft also warns that error responses reveal which Workload Identity Providers an authorization server trusts and that error_uri hands a link to an unauthenticated caller. If that matters, return the generic OAuth error and write the detailed reason to your own log.",
+          "Revocation is bounded by token lifetime, not a kill switch. There are no refresh tokens, and Claude Tag's docs are blunt: tokens cannot be revoked before they expire, there is no revocation list or introspection endpoint, and removing a gateway stops Claude from using it immediately while an earlier token stays valid until it expires, within 10 minutes. Removing a cloud role or authorization server stops new use in about a minute, but a credential already exchanged with AWS, Google Cloud, or your server stays valid until it expires. So choose the access token lifetime as a risk decision. Claude caches access tokens when expires_in is between five minutes and one day, reusing one until about five minutes before expiry, or half its lifetime for shorter tokens."
+        ],
+        "sources": [
+          {
+            "label": "IETF draft: Workload Authorization Grant (draft-carleton-workload-authz-grant-02)",
+            "href": "https://datatracker.ietf.org/doc/draft-carleton-workload-authz-grant/02/"
+          },
+          {
+            "label": "Claude Tag docs: Identity token reference",
+            "href": "https://claude.com/docs/claude-tag/admins/federated-access/token-reference"
+          },
+          {
+            "label": "Claude docs: Workload authorization grants",
+            "href": "https://platform.claude.com/docs/en/managed-agents/workload-authorization-grants"
+          }
+        ]
+      },
+      {
+        "heading": "Bearer assertions and the open questions",
+        "paragraphs": [
+          "The draft is honest about what it has not settled: agent ownership, proof of possession, and replay. The grant is a bearer assertion with no client authentication, so anyone holding it can present it until it expires unless the authorization server enforces more. Sender-constrained tokens, authenticating the presenting instance, or having the platform authenticate as a client are all left open. So is whether an authorization server must reject an already accepted jti; as in RFC 7523, that stays optional. Anthropic's guidance tells verifiers to reject an already accepted jti, and Claude Tag says each grant carries a fresh jti so an authorization server may reject a repeat. A gateway sees the same jti on many requests because the token is reused for about five minutes, and should not treat that as replay. Same field, two scopes.",
+          "That is why I treat a WAG grant as a short-lived bearer credential, not a magic identity. Keep the assertion lifetime short, enforce a replay cache through exp plus clock skew, and require the exact audience rather than any URL on your host. Select keys by kid, refetch the JWKS when an unknown kid appears before rejecting, and never pin one key. Accept only ES256, reject none and HMAC, and confirm that the metadata issuer equals the registered issuer; the draft forbids trusting metadata whose issuer differs. Whoever controls the issuer identifier, or the DNS name under it, controls what every trusting authorization server accepts. A Workload Identity Provider registration is a trust anchor like a certificate authority and deserves the same review. Who may register a provider for an organization is out of scope, so confirm the issuer URL with the customer through a channel where you can identify them."
+        ],
+        "sources": [
+          {
+            "label": "IETF draft: Workload Authorization Grant (draft-carleton-workload-authz-grant-02)",
+            "href": "https://datatracker.ietf.org/doc/draft-carleton-workload-authz-grant/02/"
+          },
+          {
+            "label": "Claude docs: Accept workload authorization grants",
+            "href": "https://platform.claude.com/docs/en/managed-agents/accept-workload-authorization-grants"
+          },
+          {
+            "label": "Claude Tag docs: Identity token reference",
+            "href": "https://claude.com/docs/claude-tag/admins/federated-access/token-reference"
+          }
+        ]
+      },
+      {
+        "heading": "The verifier is the control",
+        "paragraphs": [
+          "If I were accepting WAG, I would write verifier tests before the happy path. A valid grant with a previously unseen subject should get a token and leave an audit row with issuer and subject. A grant with an audience for another server should fail. A typ other than oauth-wag+jwt should fail. A token signed with none or HMAC should fail. An expired grant, or one whose nbf is in the future, should fail. The same jti twice should fail while it is still valid. A token from the same issuer but another tenant, or outside the accepted subject prefix, should fail. A nickname of admin, or one with lookalike characters, should change nothing. A missing tenant or scope claim that policy depends on should fail closed. A new kid should trigger a JWKS refetch and pass only if the key is really there. And Claude Tag's connection check sends a token for a reserved test agent, so the verifier must answer that subject with a 2xx while granting it no access.",
+          "The other half is what WAG leaves to the resource's own policy. The grant says which agent is calling and supplies whatever claims its platform asserts about it; the authorization server still decides what that agent may do. The draft's example is the right shape: a databases-team role maps at a ticket tracker to less than the team has, reading tickets and commenting in the team's projects, while at a log service it maps to exactly the team's access. That is local policy doing real work, not copying a role name across systems. WAG removes the shared key and the per-agent admin chore. It does not decide whether an agent should have a tool, whether an action needs approval, or whether the run should happen at all.",
+          "For an agent running alone, that separation is the whole point. The platform can vouch for the agent's name, and the authorization server can still say no. The verifier is what makes the name mean something."
+        ],
+        "sources": [
+          {
+            "label": "IETF draft: Workload Authorization Grant (draft-carleton-workload-authz-grant-02)",
+            "href": "https://datatracker.ietf.org/doc/draft-carleton-workload-authz-grant/02/"
+          },
+          {
+            "label": "Claude docs: Accept workload authorization grants",
+            "href": "https://platform.claude.com/docs/en/managed-agents/accept-workload-authorization-grants"
+          },
+          {
+            "label": "Claude Tag docs: Identity token reference",
+            "href": "https://claude.com/docs/claude-tag/admins/federated-access/token-reference"
+          }
+        ]
+      }
+    ]
+  },
+  {
     "postedOn": "Dec 16, 2026",
     "blogHeading": "A Forked Agent Sandbox Is a New Principal, Not a Clone",
     "slug": "a-forked-agent-sandbox-is-a-new-principal-not-a-clone",
